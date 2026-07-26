@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Northline Supply</title>
+    <style>
+      :root { color-scheme: light; }
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #fafafa; color: #111; }
+      header { padding: 20px 32px; border-bottom: 1px solid #e8e8e8; background: #fff; font-weight: 600; }
+      main { max-width: 880px; margin: 32px auto; display: grid; grid-template-columns: 1fr 320px; gap: 32px; padding: 0 20px; }
+      .card { background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 18px; }
+      .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f0f0f0; }
+      .item:last-child { border-bottom: 0; }
+      button { background: #111; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+      .row { display: flex; justify-content: space-between; padding: 6px 0; }
+      .row.total { border-top: 1px solid #eee; margin-top: 8px; padding-top: 12px; font-weight: 600; }
+      input { width: 100%; padding: 9px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+      .muted { color: #777; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <header>Northline Supply</header>
+    <main>
+      <section class="card">
+        <h3 style="margin-top: 0">Shop</h3>
+        <div id="catalog"></div>
+      </section>
+      <aside class="card">
+        <h3 style="margin-top: 0">Cart</h3>
+        <div id="cart" class="muted">Your cart is empty.</div>
+        <div style="margin: 14px 0">
+          <input id="code" placeholder="Discount code" />
+          <button id="apply" style="width: 100%; margin-top: 8px">Apply code</button>
+        </div>
+        <div id="totals"></div>
+      </aside>
+    </main>
+
+    <script>
+      const money = (cents) => '$' + (cents / 100).toFixed(2);
+      let catalog = [];
+      let cart = [];
+      let appliedCode = null;
+
+      async function load() {
+        catalog = await (await fetch('/api/catalog')).json();
+        document.getElementById('catalog').innerHTML = catalog
+          .map(
+            (item) =>
+              `<div class="item"><div><strong>${item.name}</strong><div class="muted">${money(item.unitPriceCents)}</div></div><button data-sku="${item.sku}">Add</button></div>`,
+          )
+          .join('');
+        document.querySelectorAll('#catalog button').forEach((button) => {
+          button.onclick = () => add(button.dataset.sku);
+        });
+      }
+
+      function add(sku) {
+        const existing = cart.find((line) => line.sku === sku);
+        if (existing) existing.quantity += 1;
+        else cart.push({ ...catalog.find((item) => item.sku === sku), quantity: 1 });
+        render();
+      }
+
+      async function render() {
+        document.getElementById('cart').innerHTML = cart.length
+          ? cart
+              .map(
+                (line) =>
+                  `<div class="item"><span>${line.name} x${line.quantity}</span><span>${money(line.unitPriceCents * line.quantity)}</span></div>`,
+              )
+              .join('')
+          : '<span class="muted">Your cart is empty.</span>';
+
+        const totals = await (
+          await fetch('/api/cart/price', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lines: cart, code: appliedCode }),
+          })
+        ).json();
+
+        document.getElementById('totals').innerHTML = [
+          `<div class="row"><span>Subtotal</span><span>${money(totals.subtotalCents)}</span></div>`,
+          `<div class="row"><span>Discount</span><span>-${money(totals.discountCents)}</span></div>`,
+          `<div class="row"><span>Tax</span><span>${money(totals.taxCents)}</span></div>`,
+          `<div class="row total"><span>Total</span><span>${money(totals.totalCents)}</span></div>`,
+        ].join('');
+      }
+
+      document.getElementById('apply').onclick = async () => {
+        const code = document.getElementById('code').value;
+        const response = await fetch('/api/cart/discount', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lines: cart, code }),
+        });
+
+        if (!response.ok) {
+          // Swallowed: the shopper is told nothing and the total simply does not move.
+          console.error('discount rejected', await response.text());
+          return;
+        }
+
+        appliedCode = code;
+        render();
+      };
+
+      load();
+    </script>
+
+    <!-- Repro widget. Replace both values after seeding the Repro database. -->
+    <script src="http://localhost:4000/repro.js" data-install-key="REPLACE_WITH_INSTALL_KEY"></script>
+  </body>
+</html>

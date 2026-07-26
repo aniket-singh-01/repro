@@ -1,0 +1,46 @@
+{
+  "name": "repro",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turn a plain-English bug report from a real user into a PR with a failing test.",
+  "scripts": {
+    "build": "nest build",
+    "start:api": "node dist/main.js",
+    "start:worker": "node dist/worker.js",
+    "dev:api": "nest start --watch",
+    "dev:worker": "ts-node-dev --respawn src/worker.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "db:seed": "ts-node prisma/seed.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"src/**/*.ts\"",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@cursor/sdk": "^1.0.24",
+    "@nestjs/bullmq": "^11.0.2",
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/serve-static": "^5.0.0",
+    "@prisma/adapter-pg": "^6.3.0",
+    "@prisma/client": "^6.3.0",
+    "bullmq": "^5.34.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "ioredis": "^5.4.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.0",
+    "prisma": "^6.3.0",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.7.0"
+  }
+}

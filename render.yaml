@@ -1,0 +1,44 @@
+databases:
+  - name: repro-db
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+
+services:
+  - type: keyvalue
+    name: repro-redis
+    plan: free
+    # BullMQ needs its jobs to survive an eviction decision.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  - type: web
+    name: repro-api
+    runtime: node
+    plan: starter
+    buildCommand: yarn install && yarn build && yarn prisma:deploy
+    startCommand: yarn start:api
+    healthCheckPath: /healthz
+    envVars: &shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: repro-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: repro-redis
+          property: connectionString
+      - key: CURSOR_API_KEY
+        sync: false
+      - key: CURSOR_MODEL
+        value: composer-2.5
+      - key: NODE_VERSION
+        value: "22"
+
+  - type: worker
+    name: repro-worker
+    runtime: node
+    plan: starter
+    buildCommand: yarn install && yarn build
+    startCommand: yarn start:worker
+    envVars: *shared

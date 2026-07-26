@@ -1,0 +1,87 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// A repo that has installed the widget. `installKey` is the public value
+/// embedded in the <script> tag; it is safe to expose to browsers.
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  installKey  String   @unique
+  repoUrl     String
+  defaultRef  String   @default("main")
+  /// Hard cap on agent runs, so one abusive page cannot drain Cursor credit.
+  runBudget   Int      @default(30)
+  runsUsed    Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  reports     Report[]
+
+  @@map("projects")
+}
+
+enum ReportStatus {
+  RECEIVED
+  DEDUPED
+  QUEUED
+  INVESTIGATING
+  PR_OPENED
+  DIAGNOSED_ONLY
+  FAILED
+}
+
+/// One end-user complaint plus the browser evidence captured alongside it.
+model Report {
+  id          String       @id @default(uuid())
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// The user's own words. Becomes the PR title.
+  complaint   String
+  pageUrl     String
+  /// Console errors, failed requests, click path, screenshot ref, viewport.
+  evidence    Json
+  /// Stable hash over (normalised complaint + top console error + click path)
+  /// so fifty users hitting the same bug produce one agent run.
+  fingerprint String
+  /// Set when this report collapsed into an earlier one.
+  duplicateOfId String?
+  status      ReportStatus @default(RECEIVED)
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  runs        AgentRun[]
+
+  @@index([projectId, fingerprint])
+  @@map("reports")
+}
+
+enum RunStatus {
+  RUNNING
+  FINISHED
+  ERRORED
+  CANCELLED
+}
+
+/// One Cursor agent invocation against one report.
+model AgentRun {
+  id           String    @id @default(uuid())
+  reportId     String
+  report       Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  /// Cursor agent id (`bc-` prefix means cloud).
+  cursorAgentId String?
+  cursorRunId   String?
+  status       RunStatus @default(RUNNING)
+  /// Appended assistant text, so the dashboard can replay a finished run.
+  transcript   String    @default("")
+  prUrl        String?
+  /// Populated when the agent could not fix it but did diagnose it.
+  diagnosis    String?
+  startedAt    DateTime  @default(now()) @db.Timestamptz
+  finishedAt   DateTime? @db.Timestamptz
+
+  @@index([reportId])
+  @@map("agent_runs")
+}
